@@ -5,8 +5,8 @@
 Please report a vulnerability privately, never in a public issue, pull request or discussion:
 
 1. Open the repository's **Security** tab and choose **Report a vulnerability**
-   ([new private report](https://github.com/teamrig/teamrig-relay/security/advisories/new)).
-2. Say what an attacker can do, the teamrig-relay version, the operating system or host it runs on, and the steps
+   ([new private report](https://github.com/teamrig/relay/security/advisories/new)).
+2. Say what an attacker can do, the teamrig relay version, the operating system or host it runs on, and the steps
    that show it. A proof of concept helps; keep it to what shows the flaw.
 
 The report is seen only by the maintainer and you. Until the fixed version is out, the fix's branch, commits, pull

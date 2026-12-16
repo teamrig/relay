@@ -1,9 +1,9 @@
 # The teamrig name
 
-teamrig-relay's code is yours to use, change, share and sell under the [Apache License 2.0](LICENSE). The license
+teamrig relay's code is yours to use, change, share and sell under the [Apache License 2.0](LICENSE). The license
 gives no right to the name (its section 6), so the name follows the rules below. They keep "teamrig" meaning the
 project's own releases, so nobody takes a changed copy for the original. They cover "teamrig" and the names built on
-it, such as "teamrig-pane" and "teamrig-relay".
+it, such as "teamrig-pane", "teamrig relay" and "teamrig-relay".
 
 ## Fine without asking
 

@@ -1,6 +1,6 @@
 # Contributing
 
-teamrig-relay is part of [teamrig](https://github.com/teamrig/teamrig) and works the way teamrig does: its
+teamrig relay is part of [teamrig](https://github.com/teamrig/teamrig) and works the way teamrig does: its
 [CONTRIBUTING.md](https://github.com/teamrig/teamrig/blob/main/CONTRIBUTING.md) and
 [how to report and contribute](https://github.com/teamrig/teamrig/blob/main/docs/issues-and-pull-requests.md),
 the rules for AI tools included, apply here too. This page holds what is the relay's own. The design is
