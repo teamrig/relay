@@ -1,0 +1,24 @@
+{
+  "name": "teamrig-relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "teamrig relay: the mailbox server two teamrig homes trade sealed envelopes through",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-reporter=spec \"src/**/*.test.ts\" \"tools/**/*.test.ts\"",
+    "vectors": "node tools/vectors-cli.ts",
+    "check": "npm run typecheck && npm test && node tools/vectors-cli.ts --check"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.3",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "undici-types@6": "6.21.0"
+  }
+}
