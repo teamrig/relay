@@ -4,8 +4,22 @@ teamrig relay is part of [teamrig](https://github.com/teamrig/teamrig) and works
 [CONTRIBUTING.md](https://github.com/teamrig/teamrig/blob/main/CONTRIBUTING.md) and
 [how to report and contribute](https://github.com/teamrig/teamrig/blob/main/docs/issues-and-pull-requests.md),
 the rules for AI tools included, apply here too. This page holds what is the relay's own. The design is
-[teamrig/teamrig#2449](https://github.com/teamrig/teamrig/issues/2449); there is no relay code yet, so the build and
-test steps join this page with the first code.
+[teamrig/teamrig#2449](https://github.com/teamrig/teamrig/issues/2449), and the wire contract is
+[contract/protocol.md](contract/protocol.md).
+
+## Build and test
+
+Node 24 or later runs the TypeScript as it is (type stripping), so there is no build step. The only packages are
+TypeScript and Node's types, for the type check.
+
+```sh
+npm install
+npm run check
+```
+
+`npm run check` runs the type check (`npm run typecheck`), the `node:test` specs beside the code (`npm test`) and the
+vectors check: `contract/vectors/v1.json` must equal what `tools/vectors.ts` writes. A wire change rewrites it with
+`npm run vectors`, in the same commit.
 
 ## How we work
 
