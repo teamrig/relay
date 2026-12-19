@@ -1,4 +1,4 @@
-// Builds contract/vectors/v1.json, the bytes both sides of the wire must agree on: two homes from fixed seeds, a login
+// Builds contract/vectors/v1.json, the bytes both sides of the wire must agree on: three homes from fixed seeds, a login
 // and an envelope with their signed bytes and signatures, and the cases each side must refuse. Ed25519 signs
 // deterministically, so the same seeds give the same file on every run and machine; vectors.test.ts fails when the
 // committed file and this tool differ.
@@ -8,6 +8,7 @@ import type { WireRefusal } from '../src/wire/canonical.ts';
 import { encodeEnvelope, envelopeSignedBytes, signEnvelope, type UnsignedEnvelope } from '../src/wire/envelope.ts';
 import { homeId, privateKeyFromSeed, rawPublicKey } from '../src/wire/keys.ts';
 import { loginSignedBytes, signLogin, type LoginStatement } from '../src/wire/login.ts';
+import { CLOCK_SKEW_MS, MAIL_LIFE_MS, type ReceiverRefusal } from '../src/wire/receive.ts';
 
 export type HomeVector = { name: string; seed: string; publicKey: string; homeId: string };
 export type LoginVector = { challenge: string; origin: string; publicKey: string; signedBytes: string; signature: string };
@@ -28,6 +29,13 @@ export type EnvelopeVector = {
 };
 export type EnvelopeRefusalVector = { name: string; bytes: string; refusal: WireRefusal };
 export type SignatureRefusalVector = { name: string; bytes: string; senderPublicKey: string };
+export type ReceiverVector = {
+  homeId: string;
+  version: number;
+  now: string;
+  highWater: { from: string; epoch: string; seq: string };
+};
+export type ReceiverCaseVector = { name: string; bytes: string; senderPublicKey: string; refusal: ReceiverRefusal | null };
 
 export type Vectors = {
   protocol: 1;
@@ -38,6 +46,8 @@ export type Vectors = {
   envelope: EnvelopeVector;
   envelopeRefusals: EnvelopeRefusalVector[];
   signatureRefusals: SignatureRefusalVector[];
+  receiver: ReceiverVector;
+  receiverCases: ReceiverCaseVector[];
 };
 
 export const RELAY_ORIGIN = 'https://relay.example';
@@ -77,8 +87,10 @@ function loginRefusal(name: string, statement: LoginStatement, signature: Uint8A
 export function buildVectors(): Vectors {
   const a = home('a', filled(32, 0x01));
   const b = home('b', filled(32, 0x81));
+  const c = home('c', filled(32, 0xc1));
   const aPublic = rawPublicKey(a.key);
   const bPublic = rawPublicKey(b.key);
+  const cPublic = rawPublicKey(c.key);
 
   const statement: LoginStatement = { challenge: filled(32, 0x40), origin: RELAY_ORIGIN, publicKey: aPublic };
   const loginSignature = signLogin(a.key, statement);
@@ -99,10 +111,25 @@ export function buildVectors(): Vectors {
   const bytes = encodeEnvelope(envelope);
   const tampered = encodeEnvelope({ ...envelope, seq: 2n });
 
+  // Home b receives from a a minute after the envelope's at, having taken up to seq 3 of a's epoch already.
+  const now = unsigned.at + 60_000n;
+  const highWater = 3n;
+  const receiverCase = (
+    name: string,
+    change: Partial<UnsignedEnvelope>,
+    refusal: ReceiverRefusal | null,
+    senderPublicKey: Uint8Array = aPublic,
+  ): ReceiverCaseVector => ({
+    name,
+    bytes: toBase64url(encodeEnvelope(signEnvelope(a.key, { ...unsigned, seq: highWater + 1n, ...change }))),
+    senderPublicKey: toBase64url(senderPublicKey),
+    refusal,
+  });
+
   return {
     protocol: 1,
     generatedBy: 'tools/vectors.ts (npm run vectors)',
-    homes: [a, b].map(({ name, seed, publicKey, homeId: id }) => ({ name, seed, publicKey, homeId: id })),
+    homes: [a, b, c].map(({ name, seed, publicKey, homeId: id }) => ({ name, seed, publicKey, homeId: id })),
     login: {
       challenge: toBase64url(statement.challenge),
       origin: statement.origin,
@@ -140,6 +167,21 @@ export function buildVectors(): Vectors {
     signatureRefusals: [
       { name: 'seq changed after signing', bytes: toBase64url(tampered), senderPublicKey: toBase64url(aPublic) },
       { name: 'checked against another home', bytes: toBase64url(bytes), senderPublicKey: toBase64url(bPublic) },
+    ],
+    receiver: {
+      homeId: b.homeId,
+      version: unsigned.v,
+      now: now.toString(),
+      highWater: { from: a.homeId, epoch: toBase64url(unsigned.epoch), seq: highWater.toString() },
+    },
+    receiverCases: [
+      receiverCase('the next seq, for b, in its window', {}, null),
+      receiverCase('checked with a key whose home id is not from', {}, 'sender-key', cPublic),
+      receiverCase('signed by a for c, re-delivered to b', { to: homeId(cPublic) }, 'not-for-me'),
+      receiverCase('a version b did not announce', { v: 2 }, 'version'),
+      receiverCase('the seq b already took', { seq: highWater }, 'replayed'),
+      receiverCase('at past the mail life plus skew', { at: now - MAIL_LIFE_MS - CLOCK_SKEW_MS - 1n }, 'stale'),
+      receiverCase('at further ahead than the skew', { at: now + CLOCK_SKEW_MS + 1n }, 'future'),
     ],
   };
 }
