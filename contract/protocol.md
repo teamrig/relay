@@ -113,7 +113,8 @@ never text: a refusal names no file, home or other mailbox.
    {"challenge": "<32 random bytes>", "expiresAt": 1765000060000, "versions": {"min": 1, "max": 1}}
    ```
 
-   A challenge is good for 60 seconds and one login.
+   A challenge is good for 60 seconds and one login. This call needs no token, so the relay limits it per address and
+   caps the challenges it holds open (see [Limits](#limits)); past either it answers `429` `rate-limited`.
 
 2. `POST /v1/login`:
 
@@ -127,11 +128,18 @@ never text: a refusal names no file, home or other mailbox.
    | --- | --- | --- |
    | 1 | label | `teamrig relay v1 login` |
    | 2 | challenge | the 32 challenge bytes |
-   | 3 | origin | the relay's origin as the client dialed it (`https://host[:port]`), UTF-8 |
+   | 3 | origin | the relay's origin as the client dialed it, in the form below, UTF-8 |
    | 4 | publicKey | the home's raw 32-byte Ed25519 public key |
 
-   The origin binds the signature to one relay, so a login signed for one relay is no good at another. With the
-   operator's admission token set (see [Admission](#admission)), the body also carries `"admissionToken": "<token>"`.
+   The origin binds the signature to one relay, so a login signed for one relay is no good at another. It is written
+   in the WHATWG URL Standard's origin form: scheme and host in lowercase, a non-ASCII host in punycode, the port left
+   out when it is the scheme's default, and no path or trailing slash (`https://relay.example`,
+   `https://relay.example:8443`). The relay compares the bytes exactly with its configured origin. With the operator's
+   admission token set (see [Admission](#admission)), the body also carries `"admissionToken": "<token>"`.
+
+   The relay checks the challenge, then the origin, then the signature, and only then admission, so `not-admitted`
+   answers only the holder of the key and nobody can probe which keys are registered. It compares the admission
+   token in constant time.
 
    Answer `200`:
 
@@ -140,7 +148,8 @@ never text: a refusal names no file, home or other mailbox.
    ```
 
    The token is good for one hour, for this home only: every call below sends `authorization: Bearer <token>` and acts
-   as the home that logged in.
+   as the home that logged in. The relay keeps only a hash of each token, compares it in constant time and never logs
+   a token. A home taken out of the admission file loses its live tokens at once.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -174,7 +183,8 @@ A refused envelope stays in the sender's outbox; the relay drops nothing it took
 
 ### Fetch
 
-`GET /v1/envelopes`, optionally `?max=<n>`. The answer holds only the logged-in home's own mail:
+`GET /v1/envelopes`, optionally `?max=<n>`, `n` a decimal from 1 to the relay's fetch cap (see [Limits](#limits)),
+else `400` `malformed`. The answer holds only the logged-in home's own mail:
 
 - `204` with no body when the mailbox is empty;
 - `200` with `application/octet-stream`: the envelopes, oldest first, each written as its length (u32) and its bytes.
@@ -194,13 +204,26 @@ Each ack removes the stored copy of (`from`, the logged-in home, `epoch`, `seq`)
 copy a resend replaced after the fetch stays and is fetched again. Answer `200` with `{"removed": <n>}`. An ack can
 reach only the logged-in home's own mailbox: there is no `to` to name.
 
+Each ack's `seq` is a canonical decimal (digits only, no sign, no leading zero, at most 18446744073709551615), its
+`epoch` and `sha256` strict base64url of 8 and 32 bytes. An ack that breaks any of these refuses the whole call `400`
+`malformed`, and nothing is removed.
+
 ### Health
 
-`GET /v1/health`, with no token. Answer `200` with the relay's counters and no home ids:
+`GET /v1/health`, with no token, answers only that the relay is up: `200` with `{"ok": true}`. Its counters would show
+anyone when a small relay's homes are active, so they are the operator's: the same call with
+`authorization: Bearer <operator token>` (set at deploy, never logged, compared in constant time), or on a listener
+the operator binds to `127.0.0.1`, answers `200` with the counters and no home ids:
 
 ```json
-{"mailboxes": 2, "envelopes": 14, "bytes": 28672, "oldestAgeSeconds": 840, "loginFailures": 0, "quotaRefusals": 0}
+{"ok": true, "mailboxes": 2, "envelopes": 14, "bytes": 28672, "oldestAgeSeconds": 840, "loginFailures": 0, "quotaRefusals": 0}
 ```
+
+### JSON bodies
+
+A JSON body over the relay's JSON body cap is refused `413` `too-large`. A JSON body refuses `400` `malformed` for a
+member missing or of the wrong type, a key or hash that is not strict base64url of its length, or a member the call
+does not name.
 
 ### Pairing
 
@@ -221,7 +244,9 @@ An admitted home has a mailbox; a post to any other `to` is refused `no-mailbox`
 
 The relay's settings, each with a default the README states: the blob cap (the largest envelope), a post quota per
 home per hour, a mailbox cap (2,000 envelopes or 5 MB), each sender's share of a recipient's mailbox, a global storage
-cap, and per-address rates for logins and posts. Mail is kept until its recipient acknowledges it or 7 days pass.
+cap, per-address rates for challenges, logins and posts, a cap on the challenges held open at once, the fetch cap (the
+most envelopes one fetch answers) and the JSON body cap. Mail is kept until its recipient acknowledges it or 7 days
+pass.
 
 ## Versions
 
@@ -231,6 +256,11 @@ cap, and per-address rates for logins and posts. Mail is kept until its recipien
 - The envelope `v` between two homes is the one the receiving home announced, signed, at pairing or in a key
   announcement; a relay's `versions` never chooses it.
 - A change lands here first as version N+1, with its own vectors; neither side drops N until both have released N+1.
+
+## What the relay sees
+
+Of each envelope, the relay sees `from`, `to`, `epoch`, `seq`, `at` and its size, and of each call the time and the
+client's address. From these it can tell who writes to whom, how often and when, but not what.
 
 ## What the relay never reads
 
