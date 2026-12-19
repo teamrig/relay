@@ -6,6 +6,7 @@ import { WireError } from '../src/wire/canonical.ts';
 import { decodeEnvelope, verifyEnvelope } from '../src/wire/envelope.ts';
 import { homeId } from '../src/wire/keys.ts';
 import { verifyLogin } from '../src/wire/login.ts';
+import { receiverRefusal, type ReceiverState } from '../src/wire/receive.ts';
 import { buildVectors, renderVectors, withFieldLength } from './vectors.ts';
 
 function bytes(text: string): Uint8Array {
@@ -60,6 +61,26 @@ describe('contract vectors', () => {
         (error: unknown) => error instanceof WireError && error.refusal === refusal.refusal,
         refusal.name,
       );
+    }
+  });
+
+  it('hold receiver cases the receiving home takes or refuses for their stated reason', () => {
+    const { receiver } = vectors;
+    const mark = receiver.highWater;
+    const state: ReceiverState = {
+      homeId: bytes(receiver.homeId),
+      version: receiver.version,
+      now: BigInt(receiver.now),
+      highWater: (from, epoch) =>
+        Buffer.from(from).equals(bytes(mark.from)) && Buffer.from(epoch).equals(bytes(mark.epoch)) ? BigInt(mark.seq) : undefined,
+    };
+    assert.deepEqual(
+      vectors.receiverCases.map((entry) => entry.refusal),
+      [null, 'sender-key', 'not-for-me', 'version', 'replayed', 'stale', 'future'],
+    );
+    for (const entry of vectors.receiverCases) {
+      const refusal = receiverRefusal(decodeEnvelope(bytes(entry.bytes)), bytes(entry.senderPublicKey), state);
+      assert.equal(refusal ?? null, entry.refusal, entry.name);
     }
   });
 
