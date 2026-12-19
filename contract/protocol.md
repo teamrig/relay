@@ -69,6 +69,31 @@ verifies the signature before it parses or decrypts anything.
 The relay keeps one copy per (`from`, `to`, `epoch`, `seq`): a post of the same four replaces the stored copy, so a
 resend never adds one.
 
+### Receiving an envelope
+
+The relay checks none of the rules below and could re-deliver, hold back or replay mail, so the receiving home holds
+them itself, on its own clock. It drops an envelope that breaks one without opening `sealed`, checking in this order:
+
+1. **The sender's key** is the one whose SHA-256 is `from` (`sender-key`), and the signature verifies against it
+   (`bad-signature`). Every rule after this reads only signed fields.
+2. **`to`** is the receiving home's own id (`not-for-me`). Otherwise a relay could hand one home's mail from a sender
+   to another home that also pairs with that sender.
+3. **`v`** is the version the receiving home announced to this sender (`version`).
+4. **`seq`** is above the highest `seq` the home has taken from (`from`, `epoch`) (`replayed`). The home keeps that
+   high-water mark for at least the mail life plus the skew below, so a replayed copy, or a resend of mail already
+   taken, is dropped. A sender posts each recipient's envelopes in `seq` order and posts none while an earlier one to
+   that recipient is still in its outbox, and the relay answers a fetch oldest first, a replaced copy keeping its
+   place, so mail is never taken out of order.
+5. **`at`** is no older than the mail life (7 days) plus the skew (10 minutes) (`stale`), and no further ahead than the
+   skew (`future`), both against the home's own clock. An action the sealed body gates has its own shorter window on
+   `at`, with the state check of the client's half.
+
+`teamrig-relay-time` comes from the relay, the party that could delay mail, so a home never uses it to judge whether a
+peer's `at` is fresh. It only helps the home see that its own clock is off, and the home bounds the offset it takes
+from it.
+
+The refusal names are the home's own, for its logs and the [vectors](#vectors); none crosses the wire.
+
 ## The relay API
 
 HTTPS. A client refuses plain `http` except to `127.0.0.1`, and has no switch that skips certificate checks. Every path
@@ -215,7 +240,7 @@ no relay code reads them.
 
 ## Vectors
 
-[`vectors/v1.json`](vectors/v1.json) holds `node:crypto` outputs from two homes' fixed Ed25519 seeds (Ed25519 signs
+[`vectors/v1.json`](vectors/v1.json) holds `node:crypto` outputs from three homes' fixed Ed25519 seeds (Ed25519 signs
 deterministically, so the file is the same on every run):
 
 - `homes`: each seed, raw public key and home id;
@@ -225,7 +250,10 @@ deterministically, so the file is the same on every run):
 - `envelope`: an envelope's fields (`seq` and `at` as decimal strings), its signed bytes, signature and bytes;
 - `envelopeRefusals`: bytes a reader refuses as `malformed`, each with its reason: `truncated` (cut short),
   `trailing` (bytes after the signature) or `length` (a field outside its length, read before its bytes);
-- `signatureRefusals`: envelopes that decode yet whose signature does not verify for the named sender.
+- `signatureRefusals`: envelopes that decode yet whose signature does not verify for the named sender;
+- `receiver` and `receiverCases`: home `b`'s state (its id, the version it announced, its clock and the high-water
+  `seq` it holds for `a`'s epoch), and envelopes from `a`, each with the sender key it is checked against and the
+  refusal of [Receiving an envelope](#receiving-an-envelope) it meets, or `null` for the one `b` takes.
 
 The refusals of the relay API (tokens, mailboxes, limits) join the vectors with the calls that answer them.
 `npm run vectors` rewrites the file from [`tools/vectors.ts`](../tools/vectors.ts); a test fails when the file and
