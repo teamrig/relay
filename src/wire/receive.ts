@@ -30,8 +30,9 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 
 /**
  * The first rule the envelope breaks, in the contract's order, or undefined when the home takes it. The signature is
- * checked first, against the key whose home id is `from`, so no unsigned field is ever trusted. The home then raises
- * its high-water seq for (`from`, `epoch`) to the envelope's seq.
+ * checked first, against the key whose home id is `from`, so no unsigned field is ever trusted. The check only reads
+ * the high-water seq for (`from`, `epoch`): once it takes the envelope, the home raises that mark to the envelope's
+ * seq itself, since the home keeps the mark (contract rule 4).
  */
 export function receiverRefusal(envelope: Envelope, senderPublicKey: Uint8Array, state: ReceiverState): ReceiverRefusal | undefined {
   if (senderPublicKey.length !== ED25519_KEY_BYTES || !sameBytes(homeId(senderPublicKey), envelope.from)) {
