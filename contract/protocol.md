@@ -103,7 +103,8 @@ starts with `/v1`, the relay API's own version (see [Versions](#versions)). JSON
 Every answer carries `teamrig-relay-time: <ms since 1970-01-01 UTC>`, from which a home records its clock offset.
 
 A refusal is the status below with the body `{"code": "<code>"}` and, for a limit, `"retryAfter": <seconds>`. A code,
-never text: a refusal names no file, home or other mailbox.
+never text: a refusal names no file, home or other mailbox. A path or method this API does not name answers `404`
+`not-found`.
 
 ### Log in
 
