@@ -122,13 +122,33 @@ jobs:
           node-version: 24
       - run: node ../teamrig/tools/ci/commit-subjects-cli.ts --github
 
+  check:
+    name: code check (${{ matrix.os }})
+    # The relay's own type check, specs and contract vectors, on each OS a contributor or an operator runs it on. The
+    # packages are installed with their scripts off, and nothing here reads a secret.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+
   summary:
     name: every check passed
     # The one check main's ruleset requires, so a new job here (added to needs) needs no ruleset change. It fails when
     # any job it needs failed, was cancelled or skipped; always() runs it after a failed one, where a job would skip,
     # which a required check reads as a pass.
     if: ${{ always() }}
-    needs: [gates, dependency-review, size-rule, commit-subjects]
+    needs: [gates, dependency-review, size-rule, commit-subjects, check]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # actions: read lists this run's jobs; a job's permissions replace the workflow's, so contents: read is restated.
