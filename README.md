@@ -65,6 +65,9 @@ A home signs its login for the origin it dialed, and the relay takes only its ow
 address homes use, in lowercase, with no path or trailing slash. Unset, on `127.0.0.1`, it is
 `http://127.0.0.1:<port>`.
 
+The relay speaks plain HTTP, and logins and calls carry tokens. On any host but `127.0.0.1`, put a proxy that ends TLS
+in front, and let only that proxy reach the relay's port.
+
 ## Health
 
 `GET /v1/health` tells anyone only that the relay is up. The counters (mailboxes, envelopes, bytes, the oldest
