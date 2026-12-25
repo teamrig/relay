@@ -1,0 +1,11 @@
+#!/bin/sh
+# Refuses a staged line in a secret shape or a staged secret file (teamrig secrets staged), then blocks a commit whose
+# staged files or paths match teamrig's scrub rules. A clone where teamrig is not on PATH skips the secret scan with a
+# line saying so, and the scrub still runs.
+. "$(dirname "$0")/teamrig-tool.sh"
+if command -v teamrig >/dev/null 2>&1; then
+  teamrig secrets staged || exit 1
+else
+  echo 'pre-commit: teamrig is not on PATH, so the secret scan (teamrig secrets staged) is skipped' >&2
+fi
+teamrig_tool pre-commit scrub --staged

@@ -14,8 +14,15 @@ TypeScript and Node's types, for the type check.
 
 ```sh
 npm install
+npm run setup
 npm run check
 ```
+
+`npm run setup` points this clone's git at the hooks in `.githooks/`; npm cannot do it on install, as `.npmrc` turns
+install scripts off. With [teamrig](https://github.com/teamrig/teamrig) installed, they refuse a secret in a commit or a
+push and add the trailers that name the program and model that made the commit. With a teamrig checkout beside this one
+(`../teamrig`), they also run its scrub and sign-off check, the ones CI runs. Without either, the hook says what it
+skips and the commit goes on.
 
 `npm run check` runs the type check (`npm run typecheck`), the `node:test` specs beside the code (`npm test`) and the
 vectors check: `contract/vectors/v1.json` must equal what `tools/vectors.ts` writes. A wire change rewrites it with
