@@ -23,6 +23,9 @@ Every setting is an environment variable; an empty one counts as unset. Numbers 
 | --- | --- | --- |
 | `TEAMRIG_RELAY_HOST` | `127.0.0.1` | the address the public listener binds; `0.0.0.0` serves every interface |
 | `TEAMRIG_RELAY_PORT` | `8080` | the public listener's port; `0` lets the system pick |
+| `TEAMRIG_RELAY_ORIGIN` | unset | the origin homes dial, such as `https://relay.example`; needed when the host is not `127.0.0.1` |
+| `TEAMRIG_RELAY_ADMISSION_FILE` | `admission.txt` in the data folder | the file that lists the homes that may log in |
+| `TEAMRIG_RELAY_ADMISSION_TOKEN` | unset | one token, 32 characters or more, that admits any home that sends it, in place of the file; never logged |
 | `TEAMRIG_RELAY_OPERATOR_PORT` | unset | a second listener on `127.0.0.1` whose health answer carries the counters |
 | `TEAMRIG_RELAY_OPERATOR_TOKEN` | unset | a bearer token, 32 characters or more, that shows the counters on the public listener; never logged |
 | `TEAMRIG_RELAY_DATA_DIR` | `data` | the folder the mailboxes live in |
@@ -41,6 +44,26 @@ Every setting is an environment variable; an empty one counts as unset. Numbers 
 
 Each limit is a whole number of 1 or more; the envelope cap may not pass the mailbox cap, nor the mailbox cap the
 storage cap. Mail is kept until its recipient acknowledges it or 7 days pass.
+
+## Who may log in
+
+A relay admits nobody until you say who. Add a line for each home to `admission.txt` in the data folder; blank lines
+and lines that start with `#` are skipped:
+
+```text
+admit <the home's public key>
+```
+
+The relay reads the file at each login and each call, so an added home can log in at once and a removed one is refused
+from its next call on, with no restart. At start it warns when the file is missing and names each line it cannot read
+by its number.
+
+To admit homes by one shared token instead, set `TEAMRIG_RELAY_ADMISSION_TOKEN`; setting the file as well stops the
+start. To change the token, set a new one and restart.
+
+A home signs its login for the origin it dialed, and the relay takes only its own: set `TEAMRIG_RELAY_ORIGIN` to the
+address homes use, in lowercase, with no path or trailing slash. Unset, on `127.0.0.1`, it is
+`http://127.0.0.1:<port>`.
 
 ## Health
 
