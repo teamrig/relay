@@ -51,6 +51,111 @@
       "signature": "QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg"
     }
   ],
+  "loginRelay": {
+    "origin": "https://relay.example",
+    "challenge": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+    "admitted": [
+      "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ"
+    ]
+  },
+  "loginCases": [
+    {
+      "name": "an admitted home",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\"}",
+      "status": 200,
+      "code": null
+    },
+    {
+      "name": "a challenge the relay does not hold",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8\",\"origin\":\"https://relay.example\",\"signature\":\"3JDYCgesL1HzlmzmrM2HguXacsISwhfwg5mimg_bRYcA4HdXfy5Adv8D_4xWX2fu154Unde4NAYYH-54aCYGAw\"}",
+      "status": 401,
+      "code": "challenge"
+    },
+    {
+      "name": "another origin, signed as sent",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://other.example\",\"signature\":\"ybJvWzHXpaD-DSbPCTeyLOmiisey9XCGz7yJDyzervch-CcuWKUzjrJa6F7W9ghwUhfVVmPYRdxSI671msiKAA\"}",
+      "status": 401,
+      "code": "origin"
+    },
+    {
+      "name": "a signature over another challenge",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"3JDYCgesL1HzlmzmrM2HguXacsISwhfwg5mimg_bRYcA4HdXfy5Adv8D_4xWX2fu154Unde4NAYYH-54aCYGAw\"}",
+      "status": 401,
+      "code": "bad-signature"
+    },
+    {
+      "name": "a home that is not registered",
+      "body": "{\"publicKey\":\"AgvUJ0RrcjQk2A0srTUro982SdDvj6rgyn6yVEOUGyk\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"CzHsa1NTYv0MKBm-zf50m_gzlkiy429-_1XJea7MAB4y9IOCn80QXiUcmkgUgREj9wAE9h8sLRTmDkaF-k7zAA\"}",
+      "status": 403,
+      "code": "not-admitted"
+    },
+    {
+      "name": "an unknown challenge and another origin",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8\",\"origin\":\"https://other.example\",\"signature\":\"y6MlCxkrpx9ysSydNwlj1Sgs0QAAqqlmBCN6QtHvnMdfNrrRon6hzAytGY6J5bS5M8PQslRFRjUKtG4BzoqcCw\"}",
+      "status": 401,
+      "code": "challenge"
+    },
+    {
+      "name": "another origin and a bad signature",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://other.example\",\"signature\":\"y6MlCxkrpx9ysSydNwlj1Sgs0QAAqqlmBCN6QtHvnMdfNrrRon6hzAytGY6J5bS5M8PQslRFRjUKtG4BzoqcCw\"}",
+      "status": 401,
+      "code": "origin"
+    },
+    {
+      "name": "a home that is not registered and a bad signature",
+      "body": "{\"publicKey\":\"AgvUJ0RrcjQk2A0srTUro982SdDvj6rgyn6yVEOUGyk\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"wc3J5xF9-5t6evR0Xqf3epoBO2-CZe1HzY0plcyissNmYbugLJQBb1wzc-_fxpnvYobOdSrhFVRGqTQuhXsTAQ\"}",
+      "status": 401,
+      "code": "bad-signature"
+    },
+    {
+      "name": "no JSON",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\"",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "an array",
+      "body": "[{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\"}]",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "no signature",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\"}",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "a member the call does not name",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\",\"home\":\"a\"}",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "an origin that is not text",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":null,\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\"}",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "a key with padding",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\"}",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "a challenge of 31 bytes",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXg\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\"}",
+      "status": 400,
+      "code": "malformed"
+    },
+    {
+      "name": "an admission token that is not text",
+      "body": "{\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"challenge\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8\",\"origin\":\"https://relay.example\",\"signature\":\"QpNk2kGpKeoFKhLEA0SLCOqNB93WAu35OV4T4LSeKtRP4E_SA5DSUbkp0h_Gb1X1x0gYoSPU84fvihRR6NANAg\",\"admissionToken\":1}",
+      "status": 400,
+      "code": "malformed"
+    }
+  ],
   "envelope": {
     "v": 1,
     "from": "ZbYGc9btiEvwHCwiLYKtoHQPKawzVdapJcgfF_R6J7g",

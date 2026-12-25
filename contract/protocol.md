@@ -104,7 +104,7 @@ Every answer carries `teamrig-relay-time: <ms since 1970-01-01 UTC>`, from which
 
 A refusal is the status below with the body `{"code": "<code>"}` and, for a limit, `"retryAfter": <seconds>`. A code,
 never text: a refusal names no file, home or other mailbox. A path or method this API does not name answers `404`
-`not-found`.
+`not-found`. Any call answers `500` `internal` when the relay itself failed on it: the client may try it again later.
 
 ### Log in
 
@@ -278,6 +278,9 @@ deterministically, so the file is the same on every run):
 - `login`: a login's challenge, origin, public key, signed bytes and signature, which verifies;
 - `loginRefusals`: logins that must not verify: signed for another relay's origin, for another challenge, or claimed
   by another home's key;
+- `loginRelay` and `loginCases`: a relay's origin, the one challenge it holds open and the keys its admission file
+  registers, and bodies sent to `POST /v1/login`, each to that relay afresh, with the status it answers and the
+  refusal's code, or `null` for a login it takes;
 - `envelope`: an envelope's fields (`seq` and `at` as decimal strings), its signed bytes, signature and bytes;
 - `envelopeRefusals`: bytes a reader refuses as `malformed`, each with its reason: `truncated` (cut short),
   `trailing` (bytes after the signature) or `length` (a field outside its length, read before its bytes);
@@ -286,6 +289,6 @@ deterministically, so the file is the same on every run):
   `seq` it holds for `a`'s epoch), and envelopes from `a`, each with the sender key it is checked against and the
   refusal of [Receiving an envelope](#receiving-an-envelope) it meets, or `null` for the one `b` takes.
 
-The refusals of the relay API (tokens, mailboxes, limits) join the vectors with the calls that answer them.
+The other refusals of the relay API (tokens, mailboxes, limits) join the vectors with the calls that answer them.
 `npm run vectors` rewrites the file from [`tools/vectors.ts`](../tools/vectors.ts); a test fails when the file and
 the tool differ.
