@@ -2,21 +2,57 @@ import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
+import { FakeAdmission, FakeClock, fakeHome, fakeRandom } from '../testing/fakes.ts';
+import { memberOf, signedLogin, textOf } from '../testing/login.ts';
+import { fromBase64url, toBase64url } from '../wire/base64url.ts';
+import { homeId } from '../wire/keys.ts';
 import { RELAY_TIME_HEADER } from './app.ts';
-import type { HealthCounters } from './health.ts';
-import { type ListenAddress, OPERATOR_HOST, type RunningRelay, startRelay } from './relay.ts';
+import {
+  type ListenAddress,
+  type MailboxSource,
+  OPERATOR_HOST,
+  type RelayDeps,
+  type RelaySettings,
+  type RunningRelay,
+  startRelay,
+} from './relay.ts';
 
 const NOW = 1_766_300_000_000;
 const TOKEN = 'operator-token-of-at-least-32-chars';
-const COUNTERS: HealthCounters = {
+const HELD: ReturnType<MailboxSource['counters']> = {
   mailboxes: 1,
   envelopes: 3,
   bytes: 900,
   oldestAgeSeconds: 12,
-  loginFailures: 4,
   quotaRefusals: 5,
 };
-const deps = { clock: { now: () => NOW }, health: { counters: () => COUNTERS }, operatorToken: TOKEN };
+const COUNTERS = { ...HELD, loginFailures: 0 };
+const settings: RelaySettings = {
+  host: '127.0.0.1',
+  port: 0,
+  origin: undefined,
+  operatorPort: 0,
+  limits: { openChallenges: 10, jsonBodyBytes: 1024 },
+};
+const home = fakeHome(1);
+const stranger = fakeHome(9);
+
+function depsWith(changes: Partial<RelayDeps> = {}): RelayDeps {
+  return {
+    clock: new FakeClock(NOW),
+    random: fakeRandom(),
+    admission: new FakeAdmission([home.publicKey]),
+    mailboxes: { counters: () => HELD },
+    operatorToken: TOKEN,
+    log: (line) => assert.fail(line),
+    ...changes,
+  };
+}
+
+function operatorOf(relay: RunningRelay): ListenAddress {
+  assert.ok(relay.operatorAddress !== undefined);
+  return relay.operatorAddress;
+}
 
 function urlOf(address: ListenAddress, path: string): string {
   return `http://${address.host}:${address.port}${path}`;
@@ -29,6 +65,17 @@ async function call(
 ): Promise<{ status: number; body: unknown; headers: Headers }> {
   const response = await fetch(urlOf(address, path), init);
   return { status: response.status, body: await response.json(), headers: response.headers };
+}
+
+async function post(address: ListenAddress, path: string, body: string): Promise<{ status: number; body: unknown }> {
+  const answer = await call(address, path, { method: 'POST', body });
+  return { status: answer.status, body: answer.body };
+}
+
+async function challengeOf(address: ListenAddress): Promise<Uint8Array> {
+  const challenge = fromBase64url(textOf((await post(address, '/v1/login/challenge', '{}')).body, 'challenge'));
+  assert.ok(challenge);
+  return challenge;
 }
 
 /** Sends `target` as written: fetch would resolve it to another URL first. */
@@ -56,9 +103,8 @@ describe('startRelay', () => {
   let operator: ListenAddress;
 
   before(async () => {
-    relay = await startRelay({ host: '127.0.0.1', port: 0, operatorPort: 0 }, deps);
-    assert.ok(relay.operatorAddress !== undefined);
-    operator = relay.operatorAddress;
+    relay = await startRelay(settings, depsWith());
+    operator = operatorOf(relay);
   });
 
   after(async () => {
@@ -122,11 +168,65 @@ describe('startRelay', () => {
     assert.equal(first.status, 404);
     assert.equal((await call(relay.publicAddress, '/v1/health')).status, 200);
   });
+
+  it('refuses a body over the cap as too-large, and serves the next call', async () => {
+    const answer = await post(relay.publicAddress, '/v1/login', 'x'.repeat(4096));
+    assert.deepEqual(answer, { status: 413, body: { code: 'too-large' } });
+    assert.equal((await call(relay.publicAddress, '/v1/health')).status, 200);
+  });
+});
+
+describe('a login over HTTP, with no origin set', () => {
+  it('takes one signed for the bound port, and counts a refused one for the operator', async () => {
+    const relay = await startRelay(settings, depsWith());
+    try {
+      const { publicAddress } = relay;
+      const origin = `http://127.0.0.1:${publicAddress.port}`;
+      const good = signedLogin(home, await challengeOf(publicAddress), origin);
+      const taken = await post(publicAddress, '/v1/login', JSON.stringify(good));
+      assert.equal(taken.status, 200);
+      assert.equal(memberOf(taken.body, 'homeId'), toBase64url(homeId(home.publicKey)));
+      assert.deepEqual((await call(operatorOf(relay), '/v1/health')).body, { ok: true, ...COUNTERS });
+
+      const refused = signedLogin(stranger, await challengeOf(publicAddress), origin);
+      assert.deepEqual(await post(publicAddress, '/v1/login', JSON.stringify(refused)), {
+        status: 403,
+        body: { code: 'not-admitted' },
+      });
+      assert.deepEqual((await call(operatorOf(relay), '/v1/health')).body, { ok: true, ...COUNTERS, loginFailures: 1 });
+    } finally {
+      await relay.close();
+    }
+  });
+});
+
+describe('a call that fails inside the relay', () => {
+  it('answers internal, logs one line without the message, and serves on', async () => {
+    const lines: string[] = [];
+    const mailboxes: MailboxSource = {
+      counters: () => {
+        throw new RangeError('what a caller sent');
+      },
+    };
+    const relay = await startRelay(settings, depsWith({ mailboxes, log: (line) => lines.push(line) }));
+    try {
+      const answer = await call(operatorOf(relay), '/v1/health');
+      assert.equal(answer.status, 500);
+      assert.deepEqual(answer.body, { code: 'internal' });
+      assert.equal(answer.headers.get(RELAY_TIME_HEADER), String(NOW));
+      assert.equal(lines.length, 1);
+      assert.match(lines.join(), /^a call failed: RangeError at /);
+      assert.ok(!lines.join().includes('what a caller sent'));
+      assert.equal((await call(relay.publicAddress, '/v1/health')).status, 200);
+    } finally {
+      await relay.close();
+    }
+  });
 });
 
 describe('startRelay with no operator port', () => {
   it('opens only the public listener', async () => {
-    const relay = await startRelay({ host: '127.0.0.1', port: 0, operatorPort: undefined }, deps);
+    const relay = await startRelay({ ...settings, operatorPort: undefined }, depsWith());
     try {
       assert.equal(relay.operatorAddress, undefined);
       assert.deepEqual((await call(relay.publicAddress, '/v1/health')).body, { ok: true });
@@ -144,7 +244,7 @@ describe('startRelay when the operator port is taken', () => {
     assert.ok(address !== null && typeof address !== 'string');
     const taken: AddressInfo = address;
     try {
-      await assert.rejects(startRelay({ host: '127.0.0.1', port: 0, operatorPort: taken.port }, deps), {
+      await assert.rejects(startRelay({ ...settings, operatorPort: taken.port }, depsWith()), {
         code: 'EADDRINUSE',
       });
     } finally {
