@@ -149,8 +149,8 @@ never text: a refusal names no file, home or other mailbox. A path or method thi
    ```
 
    The token is good for one hour, for this home only: every call below sends `authorization: Bearer <token>` and acts
-   as the home that logged in. The relay keeps only a hash of each token, compares it in constant time and never logs
-   a token. A home taken out of the admission file loses its live tokens at once.
+   as the home that logged in. The relay keeps only the SHA-256 of each token, finds a token by that hash and
+   never logs a token. A home taken out of the admission file is refused from its next call on, whatever token it holds.
 
 | Status | Code | When |
 | --- | --- | --- |
