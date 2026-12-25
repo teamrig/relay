@@ -24,13 +24,25 @@ function job(id: string): string {
   return text;
 }
 
+/** The systems the code check runs on: a merge queue group's, and every other event's. */
+function checkSystems(): { mergeGroup: unknown; others: unknown } {
+  const choice = /^ {8}os: \$\{\{ fromJSON\(github\.event_name == 'merge_group' && '(\[.+\])' \|\| '(\[.+\])'\) \}\}$/m.exec(job('check'));
+  const [, mergeGroup, others] = choice ?? [];
+  assert.ok(mergeGroup !== undefined && others !== undefined, 'the code check picks its systems by event');
+  return { mergeGroup: JSON.parse(mergeGroup), others: JSON.parse(others) };
+}
+
 const jobs = jobsOf(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 
 describe('the ci workflow', () => {
-  it('runs the whole code check on Linux, Windows and macOS', () => {
-    assert.deepEqual(listAt(job('check'), 'os'), ['ubuntu-latest', 'windows-latest', 'macos-latest']);
+  it('runs the whole code check on Linux, Windows and macOS for a pull request and a push to main', () => {
+    assert.deepEqual(checkSystems().others, ['ubuntu-latest', 'windows-latest', 'macos-latest']);
     assert.match(job('check'), /^ {4}runs-on: \$\{\{ matrix\.os \}\}$/m);
     assert.match(job('check'), /^ {6}- run: npm run check$/m);
+  });
+
+  it('leaves macOS out of a merge queue group, so a runner GitHub never starts drops no group', () => {
+    assert.deepEqual(checkSystems().mergeGroup, ['ubuntu-latest', 'windows-latest']);
   });
 
   it('installs the packages with their scripts off', () => {

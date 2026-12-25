@@ -59,10 +59,10 @@ CI's DCO gate fails a pull request with a commit that lacks it.
 - **Your commit e-mail**: the `Signed-off-by:` line carries your commit e-mail, and the scrub refuses an e-mail address
   in a commit message unless it is one of GitHub's no-reply addresses. Before your first commit, set the no-reply
   address GitHub shows under Settings, Emails: `git config user.email <id>+<user>@users.noreply.github.com`.
-- **Checks**: CI runs `npm run check` on Linux, Windows and macOS, teamrig's own gates on the relay (the scrub of the
-  tree and the commits, the DCO sign-off, the commit size rule and the commit subject gate, from a pinned teamrig
-  commit) and a dependency review; the one check `main` requires, `every check passed`, passes only when every one of
-  them did.
+- **Checks**: CI runs `npm run check` on Linux, Windows and macOS (a merge queue group leaves macOS out: its pull
+  request passed it, and the push to `main` runs it again), teamrig's own gates on the relay (the scrub of the tree and
+  the commits, the DCO sign-off, the commit size rule and the commit subject gate, from a pinned teamrig commit) and a
+  dependency review; the one check `main` requires, `every check passed`, passes only when every one of them did.
 - **Review**: a code owner (`.github/CODEOWNERS`: the maintainer) reviews the code and approves the last push; a new
   push dismisses an approval given before it. A change to `.github/` also gets a security review.
 

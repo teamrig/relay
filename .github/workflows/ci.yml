@@ -125,11 +125,13 @@ jobs:
   check:
     name: code check (${{ matrix.os }})
     # The relay's own type check, specs and contract vectors, on each OS a contributor or an operator runs it on. The
-    # packages are installed with their scripts off, and nothing here reads a secret.
+    # packages are installed with their scripts off, and nothing here reads a secret. A merge queue group leaves macOS
+    # out: its pull request passed it and the push to main runs it again, while a macOS runner that GitHub starts too
+    # late cancels the leg and drops a green group from the queue.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'merge_group' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
