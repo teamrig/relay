@@ -1,6 +1,8 @@
 // The relay's settings, read once at start from TEAMRIG_RELAY_* environment variables. Every limit the contract's
 // Limits section names has a default here and in the README, so a relay started with no settings runs safely on
-// 127.0.0.1. A bad value stops the start: the problem names the variable, never its value, since one is a secret.
+// 127.0.0.1. A bad value stops the start: the problem names the variable, never its value, since some are secrets.
+
+import { join } from 'node:path';
 
 export interface RelayLimits {
   /** The largest envelope, in bytes. */
@@ -29,10 +31,18 @@ export interface RelayLimits {
   readonly jsonBodyBytes: number;
 }
 
+/** Who may log in: the homes a file registers, or whoever sends the operator's token. */
+export type AdmissionSetting =
+  | { readonly kind: 'file'; readonly path: string }
+  | { readonly kind: 'token'; readonly token: string };
+
 export interface RelayConfig {
   /** The address the public listener binds. */
   readonly host: string;
   readonly port: number;
+  /** The origin homes dial and sign their logins for; absent only on 127.0.0.1, where the bound port makes it. */
+  readonly origin: string | undefined;
+  readonly admission: AdmissionSetting;
   /** A second listener, always on 127.0.0.1, whose health answer carries the counters; absent when unset. */
   readonly operatorPort: number | undefined;
   /** The folder the mailboxes live in. */
@@ -78,9 +88,12 @@ export const LIMIT_SETTINGS: { readonly [K in keyof RelayLimits]: LimitSetting }
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 8080;
 export const DEFAULT_DATA_DIR = 'data';
+/** The admission file's name in the data folder, when no other path is set. */
+export const DEFAULT_ADMISSION_FILE = 'admission.txt';
+const LOOPBACK = '127.0.0.1';
 const MAX_PORT = 65535;
-// A token shorter than this is guessable by a stranger who can call health as often as the rate limits allow.
-const MIN_OPERATOR_TOKEN_LENGTH = 32;
+// A token shorter than this is guessable by a stranger who can call as often as the rate limits allow.
+const MIN_TOKEN_LENGTH = 32;
 const DIGITS = /^(?:0|[1-9][0-9]*)$/;
 
 class Reader {
@@ -94,6 +107,14 @@ class Reader {
   text(name: string): string | undefined {
     const value = this.env[PREFIX + name];
     return value === undefined || value === '' ? undefined : value;
+  }
+
+  token(name: string): string | undefined {
+    const value = this.text(name);
+    if (value !== undefined && value.length < MIN_TOKEN_LENGTH) {
+      this.problems.push(`${PREFIX}${name} must be at least ${MIN_TOKEN_LENGTH} characters`);
+    }
+    return value;
   }
 
   /** A whole number from `min` to `max`, written in plain decimal digits, or `fallback` when unset. */
@@ -132,15 +153,51 @@ function readLimits(reader: Reader): RelayLimits {
   };
 }
 
+/** Whether `text` is an origin exactly as a client writes it, over https, or over plain http to 127.0.0.1 only. */
+function isRelayOrigin(text: string): boolean {
+  const url = URL.parse(text);
+  if (url === null || url.origin !== text) {
+    return false;
+  }
+  return url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === LOOPBACK);
+}
+
+function readOrigin(reader: Reader, host: string): string | undefined {
+  const origin = reader.text('ORIGIN');
+  if (origin === undefined) {
+    if (host !== LOOPBACK) {
+      reader.problems.push(`${PREFIX}ORIGIN must be set when ${PREFIX}HOST is not ${LOOPBACK}`);
+    }
+    return undefined;
+  }
+  if (!isRelayOrigin(origin)) {
+    reader.problems.push(
+      `${PREFIX}ORIGIN must be an https origin in lowercase, with no path or trailing slash; http only for ${LOOPBACK}`,
+    );
+  }
+  return origin;
+}
+
+function readAdmissionSetting(reader: Reader, dataDir: string): AdmissionSetting {
+  const path = reader.text('ADMISSION_FILE');
+  const token = reader.token('ADMISSION_TOKEN');
+  if (path !== undefined && token !== undefined) {
+    // Taking either one would leave the operator believing in a rule the relay does not apply.
+    reader.problems.push(`${PREFIX}ADMISSION_FILE and ${PREFIX}ADMISSION_TOKEN must not both be set`);
+  }
+  return token === undefined ? { kind: 'file', path: path ?? join(dataDir, DEFAULT_ADMISSION_FILE) } : { kind: 'token', token };
+}
+
 export function readConfig(env: Environment): ConfigResult {
   const reader = new Reader(env);
+  const host = reader.text('HOST') ?? DEFAULT_HOST;
+  const dataDir = reader.text('DATA_DIR') ?? DEFAULT_DATA_DIR;
+  const origin = readOrigin(reader, host);
+  const admission = readAdmissionSetting(reader, dataDir);
   const port = reader.whole('PORT', DEFAULT_PORT, 0, MAX_PORT);
   const operatorPortText = reader.text('OPERATOR_PORT');
   const operatorPort = operatorPortText === undefined ? undefined : reader.whole('OPERATOR_PORT', 0, 1, MAX_PORT);
-  const operatorToken = reader.text('OPERATOR_TOKEN');
-  if (operatorToken !== undefined && operatorToken.length < MIN_OPERATOR_TOKEN_LENGTH) {
-    reader.problems.push(`${PREFIX}OPERATOR_TOKEN must be at least ${MIN_OPERATOR_TOKEN_LENGTH} characters`);
-  }
+  const operatorToken = reader.token('OPERATOR_TOKEN');
   const limits = readLimits(reader);
   // An envelope that fits no mailbox, or a mailbox that fits no relay, could never be stored.
   const notOver = (small: keyof RelayLimits, large: keyof RelayLimits): void => {
@@ -157,10 +214,12 @@ export function readConfig(env: Environment): ConfigResult {
   return {
     ok: true,
     config: {
-      host: reader.text('HOST') ?? DEFAULT_HOST,
+      host,
       port,
+      origin,
+      admission,
       operatorPort,
-      dataDir: reader.text('DATA_DIR') ?? DEFAULT_DATA_DIR,
+      dataDir,
       operatorToken,
       limits,
     },
