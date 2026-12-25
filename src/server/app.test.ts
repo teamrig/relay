@@ -11,6 +11,8 @@ describe('describeFault', () => {
 
   it('leaves the code line out when the stack does not hold the message', () => {
     const error = new Error('first');
+    // A runtime may write the stack at its first read, so it is read before the message changes.
+    assert.match(error.stack ?? '', /^Error: first/);
     error.message = 'changed later';
     assert.equal(describeFault(error), 'a call failed: Error');
   });
