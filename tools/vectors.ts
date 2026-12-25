@@ -3,6 +3,7 @@
 // deterministically, so the same seeds give the same file on every run and machine; vectors.test.ts fails when the
 // committed file and this tool differ.
 
+import { REFUSAL_STATUS, type RefusalCode } from '../src/server/answer.ts';
 import { toBase64url } from '../src/wire/base64url.ts';
 import type { WireRefusal } from '../src/wire/canonical.ts';
 import { encodeEnvelope, envelopeSignedBytes, signEnvelope, type UnsignedEnvelope } from '../src/wire/envelope.ts';
@@ -13,6 +14,8 @@ import { CLOCK_SKEW_MS, MAIL_LIFE_MS, type ReceiverRefusal } from '../src/wire/r
 export type HomeVector = { name: string; seed: string; publicKey: string; homeId: string };
 export type LoginVector = { challenge: string; origin: string; publicKey: string; signedBytes: string; signature: string };
 export type LoginRefusalVector = { name: string; challenge: string; origin: string; publicKey: string; signature: string };
+export type LoginRelayVector = { origin: string; challenge: string; admitted: string[] };
+export type LoginCaseVector = { name: string; body: string; status: number; code: RefusalCode | null };
 export type EnvelopeVector = {
   v: number;
   from: string;
@@ -43,6 +46,8 @@ export type Vectors = {
   homes: HomeVector[];
   login: LoginVector;
   loginRefusals: LoginRefusalVector[];
+  loginRelay: LoginRelayVector;
+  loginCases: LoginCaseVector[];
   envelope: EnvelopeVector;
   envelopeRefusals: EnvelopeRefusalVector[];
   signatureRefusals: SignatureRefusalVector[];
@@ -82,6 +87,54 @@ function loginRefusal(name: string, statement: LoginStatement, signature: Uint8A
     publicKey: toBase64url(statement.publicKey),
     signature: toBase64url(signature),
   };
+}
+
+type SigningHome = ReturnType<typeof home>;
+
+/**
+ * The bodies a relay at `origin` meets that holds `challenge` open and admits `admitted` alone. The cases with two
+ * faults pin the order of the checks: challenge, origin, signature, and admission last.
+ */
+function loginCases(admitted: SigningHome, stranger: SigningHome, challenge: Uint8Array, unknown: Uint8Array): LoginCaseVector[] {
+  const otherOrigin = 'https://other.example';
+  // The body names `challenge` and `origin`, while the signature covers `signedFor`.
+  const bodyOf = (by: SigningHome, sent: { challenge?: Uint8Array; origin?: string; signedFor?: Uint8Array } = {}): object => {
+    const sentChallenge = sent.challenge ?? challenge;
+    const origin = sent.origin ?? RELAY_ORIGIN;
+    const statement = { challenge: sent.signedFor ?? sentChallenge, origin, publicKey: rawPublicKey(by.key) };
+    return {
+      publicKey: by.publicKey,
+      challenge: toBase64url(sentChallenge),
+      origin,
+      signature: toBase64url(signLogin(by.key, statement)),
+    };
+  };
+  const refused = (name: string, body: object | string, code: RefusalCode): LoginCaseVector => ({
+    name,
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    status: REFUSAL_STATUS[code],
+    code,
+  });
+  const good = bodyOf(admitted);
+  const text = JSON.stringify(good);
+  return [
+    { name: 'an admitted home', body: text, status: 200, code: null },
+    refused('a challenge the relay does not hold', bodyOf(admitted, { challenge: unknown }), 'challenge'),
+    refused('another origin, signed as sent', bodyOf(admitted, { origin: otherOrigin }), 'origin'),
+    refused('a signature over another challenge', bodyOf(admitted, { signedFor: unknown }), 'bad-signature'),
+    refused('a home that is not registered', bodyOf(stranger), 'not-admitted'),
+    refused('an unknown challenge and another origin', bodyOf(admitted, { challenge: unknown, origin: otherOrigin }), 'challenge'),
+    refused('another origin and a bad signature', bodyOf(admitted, { origin: otherOrigin, signedFor: unknown }), 'origin'),
+    refused('a home that is not registered and a bad signature', bodyOf(stranger, { signedFor: unknown }), 'bad-signature'),
+    refused('no JSON', text.slice(0, -1), 'malformed'),
+    refused('an array', [good], 'malformed'),
+    refused('no signature', { ...good, signature: undefined }, 'malformed'),
+    refused('a member the call does not name', { ...good, home: 'a' }, 'malformed'),
+    refused('an origin that is not text', { ...good, origin: null }, 'malformed'),
+    refused('a key with padding', { ...good, publicKey: `${admitted.publicKey}=` }, 'malformed'),
+    refused('a challenge of 31 bytes', { ...good, challenge: toBase64url(challenge.subarray(0, 31)) }, 'malformed'),
+    refused('an admission token that is not text', { ...good, admissionToken: 1 }, 'malformed'),
+  ];
 }
 
 export function buildVectors(): Vectors {
@@ -142,6 +195,8 @@ export function buildVectors(): Vectors {
       loginRefusal('signed for another challenge', statement, signLogin(a.key, { ...statement, challenge: otherChallenge })),
       loginRefusal('another home claims the signature', { ...statement, publicKey: bPublic }, loginSignature),
     ],
+    loginRelay: { origin: RELAY_ORIGIN, challenge: toBase64url(statement.challenge), admitted: [a.publicKey] },
+    loginCases: loginCases(a, b, statement.challenge, otherChallenge),
     envelope: {
       v: unsigned.v,
       from: toBase64url(unsigned.from),
