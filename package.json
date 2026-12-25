@@ -9,6 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "setup": "git config --local core.hooksPath .githooks",
     "start": "node src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test --test-reporter=spec \"src/**/*.test.ts\" \"tools/**/*.test.ts\"",

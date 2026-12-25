@@ -1,0 +1,14 @@
+#!/bin/sh
+# Requires a DCO sign-off by the author, refuses a message line in a secret shape (teamrig secrets message), adds the
+# Made-with and Made-by trailers (teamrig stamp commit; a failure there never blocks the commit), then scrubs the
+# commit message. A clone where teamrig is not on PATH skips the secret scan and the stamp with a line saying so, while
+# the sign-off check and the scrub still run.
+. "$(dirname "$0")/teamrig-tool.sh"
+teamrig_tool commit-msg dco --message "$1" || exit 1
+if command -v teamrig >/dev/null 2>&1; then
+  teamrig secrets message "$1" || exit 1
+  teamrig stamp commit "$1" || true
+else
+  echo 'commit-msg: teamrig is not on PATH, so the secret scan (teamrig secrets message) and the stamp are skipped' >&2
+fi
+teamrig_tool commit-msg scrub --message "$1"

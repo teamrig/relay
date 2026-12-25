@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuses a pushed commit that adds a secret (teamrig secrets pushed reads the refs git writes to stdin). Every other
+# check runs in CI on the pull request. A clone where teamrig is not on PATH skips the scan with a line saying so.
+# Never push with --no-verify.
+if command -v teamrig >/dev/null 2>&1; then
+  teamrig secrets pushed "$1" || exit 1
+else
+  echo 'pre-push: teamrig is not on PATH, so the secret scan (teamrig secrets pushed) is skipped' >&2
+fi
