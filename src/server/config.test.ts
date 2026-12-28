@@ -116,7 +116,8 @@ describe('readConfig', () => {
     ['a path', 'https://relay.example/v1'],
     ['uppercase', 'https://Relay.example'],
     ['the default port', 'https://relay.example:443'],
-    ['a user name', 'https://user@relay.example'],
+    // A host with no dot: with one, the scrub gate reads the case as an e-mail address.
+    ['a user name', 'https://user@relay'],
     ['http to another host', 'http://relay.example'],
     ['http to a name for this machine', 'http://localhost:8080'],
     ['another scheme', 'ftp://relay.example'],
